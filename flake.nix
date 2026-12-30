@@ -36,8 +36,8 @@
             pkgs.runCommand "nix-normalize-tests"
               {
                 nativeBuildInputs = [
-                  self.packages.${system}.default
                   pkgs.gitMinimal
+                  self.packages.${system}.default
                 ];
               }
               ''

@@ -12,7 +12,7 @@ values before sharing an example.
 1. Add a small reproducer to `tests/run.sh`. Include a case where the
    rewrite should **not** apply if the boundary is subtle.
 2. Make the change in `normalize.py`. Match syntax nodes rather than text
-   inside comments or strings. Keep the original order of lists and bindings.
+   inside comments or strings. Preserve binding order and stable length ties.
 3. Check that running the formatter twice gives the same output. Verify the
    stdin path as well as file mode, since editors use stdin.
 4. Run `nix flake check -L` and `nix fmt -- --check`. If you change packaging,

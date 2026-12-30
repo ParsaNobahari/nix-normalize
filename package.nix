@@ -12,9 +12,9 @@ writeShellApplication {
   meta.description = "Format Nix code with consistent module headers and dotted attribute paths";
   meta.mainProgram = "nix-normalize";
   runtimeInputs = [
-    gitMinimal
     nix
     nixfmt
+    gitMinimal
   ];
   text = ''
     exec ${python3.withPackages (ps: [ ps.tree-sitter ])}/bin/python3 \

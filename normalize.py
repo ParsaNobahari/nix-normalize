@@ -1,4 +1,4 @@
-"""Canonical module headers and dotted static bindings, checked by Nix itself."""
+"""Normalize module headers, flatten bindings and sort list and package entries."""
 
 import argparse
 import ctypes
@@ -80,6 +80,62 @@ def parse(source):
     )
 
 
+def sort_entries(node, text, key=b""):
+    if node.type == "binding" and not node.has_error:
+        key = node.child_by_field_name("attrpath").named_children[-1].text
+    for child in node.named_children:
+        sort_entries(child, text, key)
+
+    if node.has_error:
+        return
+    if node.type == "list_expression":
+        if key in (
+            b"command", b"args", b"extraArgs", b"commandLineArgs",
+            b"params", b"layout", b"pipeline",
+        ):
+            return
+        children = node.named_children
+    elif node.type == "inherit_from":
+        scope = node.child_by_field_name("expression")
+        if not scope or scope.text.split(b".")[0] != b"pkgs":
+            return
+        children = []
+        for child in node.named_children:
+            if child.type == "inherited_attrs":
+                children.extend(child.named_children)
+            elif child.type == "comment" and child.start_byte > scope.end_byte:
+                children.append(child)
+    else:
+        return
+
+    # Move whole expressions and their comments, leaving spacing between slots.
+    slots = []
+    leading = None
+    previous = None
+    for child in children:
+        if child.type == "comment":
+            if previous and previous.end_point.row == child.start_point.row:
+                slots[-1][1] = child.end_byte
+            elif leading is None:
+                leading = child.start_byte
+            continue
+        size = len(child.text.decode())
+        slots.append([leading or child.start_byte, child.end_byte, size])
+        leading = None
+        previous = child
+    ordered = sorted(slots, key=lambda slot: slot[2])
+    if slots != ordered:
+        values = [text[start:end] for start, end, _ in ordered]
+        for (start, end, _), value in reversed(list(zip(slots, values))):
+            text[start:end] = value
+
+
+def format_nix(source):
+    return header(subprocess.check_output(
+        ["nixfmt", "--strict", "--verify", "-"], input=source
+    ))
+
+
 def normalize(source):
     parts = []
     cursor = 0
@@ -87,14 +143,18 @@ def normalize(source):
         parts.extend((source[cursor:start], text))
         cursor = end
     parts.append(source[cursor:])
-    result = header(
-        subprocess.check_output(
-            ["nixfmt", "--strict", "--verify", "-"], input=b"".join(parts)
-        )
-    )
+    result = format_nix(b"".join(parts))
     if source != result and parse(source) != parse(result):
         raise ValueError("Refusing to change the parsed Nix expression")
-    return result
+    tree = parser.parse(result).root_node
+    ordered = bytearray(result)
+    sort_entries(tree, ordered)
+    if ordered == result:
+        return result
+    formatted = format_nix(ordered)
+    if parse(ordered) != parse(formatted):
+        raise ValueError("Refusing to change the sorted Nix expression")
+    return formatted
 
 
 def process(files, check):

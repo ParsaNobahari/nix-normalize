@@ -80,7 +80,13 @@ stops the batch but does not roll back earlier files.
 ## Formatting rules
 
 - Flatten plain attribute sets, including sets with multiple assignments.
-  Keep the original binding order and list order.
+  Keep the original binding order.
+- Sort list entries and names in `inherit (pkgs)` or `inherit (pkgs.*)`
+  shortest first. Count characters in each formatted expression, excluding
+  surrounding indentation and attached comments. Ties keep their order.
+  **List order can affect behavior.** Lists under `command`, `args`, `extraArgs`,
+  `commandLineArgs`, `params`, `layout` and `pipeline` keep their order.
+  Review other positional lists before applying changes.
 - Keep boundaries where flattening could change meaning: recursive sets,
   `inherit`, empty sets, quoted or computed parent keys, and function calls.
   For instance, `users.${name} = { a = 1; b = 2; };` stays grouped so
@@ -96,9 +102,10 @@ stops the batch but does not roll back earlier files.
    identifies bindings and their source ranges.
 2. `nixfmt --strict --verify` formats the rewritten text. A final pass
    standardizes the top-level header.
-3. Before writing changed text, `nix-instantiate --parse` parses the original
-   and proposed expressions. If either fails or their printed forms differ,
-   the tool rejects the change.
+3. `nix-instantiate --parse` checks that flattening and formatting preserve
+   the original expression. Sorting then intentionally changes entry order.
+   If entries moved, the tool checks the final formatting against the sorted
+   expression.
 
 This compares syntax without evaluating your configuration. It is not a
 proof of runtime equivalence: comments and source positions are not covered
